@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Solar Altitude & Daylight Calculator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    html, body { height: 100%; }
+    .mono { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+  <main class="max-w-6xl mx-auto p-6">
+    <header class="mb-6">
+      <div class="flex items-center justify-between gap-4">
+        <h1 id="titleText" class="text-2xl md:text-3xl font-bold">Solar Altitude (Elevation) Calculator</h1>
+        <div class="flex items-center gap-2">
+          <select id="lang" class="border rounded-xl p-2 text-sm bg-white">
+            <option value="en">English</option>
+            <option value="ar">العربية</option>
+          </select>
+          <label class="text-sm text-slate-600 hidden md:flex items-center gap-2">
+            <span id="methodLbl">Method</span>
+            <select id="method" class="border rounded-xl p-2 text-sm bg-white">
+              <option value="noaa">NOAA</option>
+              <option value="lecture">Local-solar-time (ET/Lst)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <p class="text-xs text-slate-600 mt-2" id="subtitle">Single-file app to compute solar altitude, azimuth, declination, hour angle, and true solar time. No external data needed.</p>
+    </header>
+
+    <section class="grid lg:grid-cols-5 gap-4 mb-6">
+      <div class="lg:col-span-2 bg-white rounded-2xl shadow p-4">
+        <h2 id="inputsHdr" class="font-semibold mb-3">Inputs</h2>
+
+        <!-- City preset -->
+        <div class="grid grid-cols-1 gap-3 mb-3">
+          <div>
+            <label id="cityLbl" class="block text-sm">City</label>
+            <select id="city" class="w-full border rounded-xl p-2">
+              <!-- options injected by JS from CITIES -->
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label id="latLbl" class="block text-sm">Latitude (°)</label>
+            <input id="lat" type="number" step="0.000001" class="w-full border rounded-xl p-2" value="31.9539" />
+          </div>
+          <div>
+            <label id="lonLbl" class="block text-sm">Longitude (°)</label>
+            <input id="lon" type="number" step="0.000001" class="w-full border rounded-xl p-2" value="35.9106" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 mt-3">
+          <div>
+            <label id="dateLbl" class="block text-sm">Date</label>
+            <input id="date" type="date" class="w-full border rounded-xl p-2" />
+          </div>
+          <div>
+            <label id="timeLbl" class="block text-sm">Local time</label>
+            <input id="time" type="time" step="60" class="w-full border rounded-xl p-2" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 mt-3" id="advBox">
+          <div>
+            <label id="lstLbl" class="block text-sm">Standard meridian Lst (°)</label>
+            <input id="lst" type="number" step="0.5" class="w-full border rounded-xl p-2" value="45" />
+          </div>
+          <div>
+            <label id="etLbl" class="block text-sm">Equation of Time ET (min)</label>
+            <input id="et" type="number" step="0.1" class="w-full border rounded-xl p-2" placeholder="auto" />
+          </div>
+          <div>
+            <label id="tzLbl" class="block text-sm">TZ offset (hrs)</label>
+            <input id="tz" type="number" step="0.5" class="w-full border rounded-xl p-2" placeholder="auto" />
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2 mt-4">
+          <button id="useGeo" class="flex-1 rounded-xl bg-slate-900 text-white py-2 hover:opacity-90">Use my location</button>
+          <button id="calc" class="flex-1 rounded-xl bg-amber-500 text-slate-900 py-2 font-semibold hover:brightness-95">Calculate</button>
+        </div>
+        <p id="nowText" class="text-sm text-slate-600 mt-2"><span id="nowPrefix">Now:</span> <span id="nowVal"></span></p>
+      </div>
+
+      <div class="lg:col-span-3 bg-white rounded-2xl shadow p-4">
+        <h2 id="resultsHdr" class="font-semibold mb-3">Results</h2>
+        <div class="grid sm:grid-cols-2 gap-4">
+          <ul class="space-y-1 text-sm mono">
+            <li><span class="font-medium" id="altLbl">Solar altitude:</span> <span id="alt">—</span></li>
+            <li><span class="font-medium" id="elevLbl">Elevation (inclination):</span> <span id="elev">—</span></li>
+            <li><span class="font-medium" id="zenithLbl">Zenith angle:</span> <span id="zenith">—</span></li>
+            <li><span class="font-medium" id="azLbl">Azimuth (from North):</span> <span id="az">—</span></li>
+          </ul>
+          <ul class="space-y-1 text-sm mono">
+            <li><span class="font-medium" id="declLbl">Declination δ:</span> <span id="decl">—</span></li>
+            <li><span class="font-medium" id="haLbl">Hour angle H:</span> <span id="ha">—</span></li>
+            <li><span class="font-medium" id="lstOutLbl">Local solar time LST:</span> <span id="lstOut">—</span></li>
+            <li><span class="font-medium" id="eotOutLbl">Equation of time ET:</span> <span id="eotOut">—</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid md:grid-cols-2 gap-4">
+      <div class="bg-white rounded-2xl shadow p-6">
+        <h3 id="dialHdr" class="font-semibold mb-2">Azimuth visualizer</h3>
+        <p id="dialHelp" class="text-sm text-slate-600 mb-3">North is up (0°). Pointer shows the Sun bearing; ring opacity hints at altitude.</p>
+        <div id="dial" class="flex justify-center"></div>
+      </div>
+      <div class="bg-white rounded-2xl shadow p-6">
+        <h3 id="helpHdr" class="font-semibold mb-2">Tips</h3>
+        <ul class="text-sm text-slate-600 list-disc pl-6">
+          <li>Choose a city to auto-fill latitude, longitude, time zone, and standard meridian (Lst = 15 × TZ).</li>
+          <li>Leave ET empty to auto-approximate it; or type a value if you have a reference.</li>
+          <li>"NOAA" method ignores TZ/Lst/ET fields and uses device time zone directly.</li>
+        </ul>
+      </div>
+    </section>
+
+    <footer class="text-xs text-slate-600 mt-6 text-center">
+      <p>All calculations are self-contained in this file. Formulas adapted from standard solar position references.</p>
+    </footer>
+  </main>
+
+  <script>
+    // ---------- City presets ----------
+    const CITIES = [
+      { id:'custom', name:{en:'Custom (manual)', ar:'مخصص (إدخال يدوي)'}, lat:null, lon:null, tz:null },
+      { id:'amman',   name:{en:'Amman', ar:'عمّان'},        lat:31.9539, lon:35.9106, tz:3 },
+      { id:'riyadh',  name:{en:'Riyadh', ar:'الرياض'},      lat:24.7136, lon:46.6753, tz:3 },
+      { id:'cairo',   name:{en:'Cairo', ar:'القاهرة'},      lat:30.0444, lon:31.2357, tz:2 },
+      { id:'dubai',   name:{en:'Dubai', ar:'دبي'},          lat:25.2048, lon:55.2708, tz:4 },
+      { id:'istanbul',name:{en:'Istanbul', ar:'إسطنبول'},   lat:41.0082, lon:28.9784, tz:3 },
+      { id:'paris',   name:{en:'Paris', ar:'باريس'},        lat:48.8566, lon:2.3522,  tz:1 },
+      { id:'london',  name:{en:'London', ar:'لندن'},        lat:51.5074, lon:-0.1278, tz:0 },
+      { id:'newyork', name:{en:'New York', ar:'نيويورك'},   lat:40.7128, lon:-74.0060, tz:-5 },
+      { id:'mexico',  name:{en:'Mexico City', ar:'مكسيكو سيتي'}, lat:19.4326, lon:-99.1332, tz:-6 },
+      { id:'saopaulo',name:{en:'São Paulo', ar:'ساو باولو'}, lat:-23.5505, lon:-46.6333, tz:-3 },
+      { id:'johannes',name:{en:'Johannesburg', ar:'جوهانسبرغ'}, lat:-26.2041, lon:28.0473, tz:2 },
+      { id:'delhi',   name:{en:'Delhi', ar:'دلهي'},         lat:28.6139, lon:77.2090, tz:5.5 },
+      { id:'tehran',  name:{en:'Tehran', ar:'طهران'},       lat:35.6892, lon:51.3890, tz:3.5 },
+      { id:'kabul',   name:{en:'Kabul', ar:'كابل'},         lat:34.5553, lon:69.2075, tz:4.5 },
+      { id:'jakarta', name:{en:'Jakarta', ar:'جاكرتا'},     lat:-6.2088, lon:106.8456, tz:7 },
+      { id:'tokyo',   name:{en:'Tokyo', ar:'طوكيو'},        lat:35.6762, lon:139.6503, tz:9 },
+      { id:'sydney',  name:{en:'Sydney', ar:'سيدني'},       lat:-33.8688, lon:151.2093, tz:10 }
+    ];
+
+    // ---------- i18n (en/ar) ----------
+    const I18N = {
+      en: {
+        pageTitle: 'Solar Altitude & Daylight Calculator',
+        subtitle: 'Single-file app to compute solar altitude, azimuth, declination, hour angle, and true solar time. No external data needed.',
+        inputs: 'Inputs', results: 'Results', now: 'Now:',
+        city: 'City', custom: 'Custom (manual)',
+        lat: 'Latitude (°)', lon: 'Longitude (°)', date: 'Date', time: 'Local time',
+        lst: 'Standard meridian Lst (°)', et: 'Equation of Time ET (min)', tz: 'TZ offset (hrs)',
+        method: 'Method', useGeo: 'Use my location', calc: 'Calculate',
+        alt: 'Solar altitude:', elev: 'Elevation (inclination):', zenith: 'Zenith angle:', az: 'Azimuth (from North):',
+        decl: 'Declination δ:', ha: 'Hour angle H:', lstOut: 'Local solar time LST:', eotOut: 'Equation of time ET:',
+        dialHdr: 'Azimuth visualizer', dialHelp: 'North is up (0°). Pointer shows the Sun bearing; ring opacity hints at altitude.',
+        tips: 'Tips',
+      },
+      ar: {
+        pageTitle: 'حاسبة الارتفاع الشمسي وأوقات النهار',
+        subtitle: 'ملف واحد لحساب الارتفاع الشمسي والسمت والميل السماوي وزاوية الساعة والزمن الشمسي الحقيقي بدون أي ملفات خارجية.',
+        inputs: 'الإدخالات', results: 'النتائج', now: 'الآن:',
+        city: 'المدينة', custom: 'مخصص (يدوي)',
+        lat: 'خط العرض (°)', lon: 'خط الطول (°)', date: 'التاريخ', time: 'الوقت المحلي',
+        lst: 'خط الزوال القياسي Lst (°)', et: 'معادلة الزمن ET (دقيقة)', tz: 'إزاحة المنطقة الزمنية (ساعات)',
+        method: 'المنهج', useGeo: 'استخدم موقعي', calc: 'احسب',
+        alt: 'الارتفاع الشمسي:', elev: 'الارتفاع/الميل:', zenith: 'زاوية الذروة:', az: 'السمت (من الشمال):',
+        decl: 'الميل السماوي δ:', ha: 'زاوية الساعة H:', lstOut: 'الوقت الشمسي المحلي LST:', eotOut: 'معادلة الزمن ET:',
+        dialHdr: 'مؤشر السمت', dialHelp: 'الشمال في الأعلى (0°). السهم يدل على اتجاه الشمس؛ وشفافية الحلقة تعكس الارتفاع.',
+        tips: 'نصائح',
+      }
+    };
+
+    let CURRENT_LOCALE = localStorage.getItem('sunapp_locale_city') || 'en';
+
+    function populateCities(){
+      const sel = document.getElementById('city');
+      sel.innerHTML = CITIES.map(c=>`<option value="${c.id}">${(I18N[CURRENT_LOCALE]?.city==='المدينة'?c.name.ar:c.name.en)}</option>`).join('');
+      // Restore last city
+      const last = localStorage.getItem('sunapp_city_id') || 'amman';
+      if (CITIES.some(c=>c.id===last)) sel.value = last; else sel.value = 'custom';
+      applyCity(sel.value);
+    }
+
+    function applyLocale(loc){
+      CURRENT_LOCALE = loc in I18N ? loc : 'en';
+      localStorage.setItem('sunapp_locale_city', CURRENT_LOCALE);
+      const t = I18N[CURRENT_LOCALE];
+      document.title = t.pageTitle;
+      document.documentElement.lang = CURRENT_LOCALE;
+      document.documentElement.dir = CURRENT_LOCALE === 'ar' ? 'rtl' : 'ltr';
+      document.getElementById('titleText').textContent = t.pageTitle;
+      document.getElementById('subtitle').textContent = t.subtitle;
+      document.getElementById('inputsHdr').textContent = t.inputs;
+      document.getElementById('resultsHdr').textContent = t.results;
+      document.getElementById('nowPrefix').textContent = t.now;
+      document.getElementById('cityLbl').textContent = t.city;
+      document.getElementById('latLbl').textContent = t.lat;
+      document.getElementById('lonLbl').textContent = t.lon;
+      document.getElementById('dateLbl').textContent = t.date;
+      document.getElementById('timeLbl').textContent = t.time;
+      document.getElementById('lstLbl').textContent = t.lst;
+      document.getElementById('etLbl').textContent = t.et;
+      document.getElementById('tzLbl').textContent = t.tz;
+      document.getElementById('methodLbl').textContent = t.method;
+      document.getElementById('useGeo').textContent = t.useGeo;
+      document.getElementById('calc').textContent = t.calc;
+      document.getElementById('altLbl').textContent = t.alt;
+      document.getElementById('elevLbl').textContent = t.elev;
+      document.getElementById('zenithLbl').textContent = t.zenith;
+      document.getElementById('azLbl').textContent = t.az;
+      document.getElementById('declLbl').textContent = t.decl;
+      document.getElementById('haLbl').textContent = t.ha;
+      document.getElementById('lstOutLbl').textContent = t.lstOut;
+      document.getElementById('eotOutLbl').textContent = t.eotOut;
+      document.getElementById('dialHdr').textContent = t.dialHdr;
+      document.getElementById('dialHelp').textContent = t.dialHelp;
+      document.getElementById('helpHdr').textContent = t.tips;
+
+      populateCities();
+    }
+
+    function applyCity(id){
+      const c = CITIES.find(x=>x.id===id);
+      if (!c) return;
+      localStorage.setItem('sunapp_city_id', id);
+      if (c.lat!=null && c.lon!=null){
+        document.getElementById('lat').value = c.lat.toFixed(6);
+        document.getElementById('lon').value = c.lon.toFixed(6);
+      }
+      // Derive TZ & Lst if known
+      const tz = (c.tz!=null) ? c.tz : (-new Date().getTimezoneOffset()/60);
+      document.getElementById('tz').value = tz;
+      document.getElementById('lst').value = (15*tz);
+    }
+
+    // ---------- Math helpers ----------
+    const toRad = d => d*Math.PI/180; const toDeg = r => r*180/Math.PI;
+    function isLeap(y){return (y%4===0 && y%100!==0)||y%400===0}
+    function dayOfYear(d){const s=new Date(Date.UTC(d.getFullYear(),0,1));const u=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate(),d.getHours(),d.getMinutes(),d.getSeconds()));return Math.floor((u-s)/86400000)+1;}
+    function minutesToHHMM(min){if(!isFinite(min))return '—';min=((min%1440)+1440)%1440;const h=Math.floor(min/60),m=Math.floor(min%60);return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`}
+
+    function declinationApprox(n){return toRad(23.45*Math.sin(toRad(360*(284+n)/365)));}
+    function equationOfTimeApprox(n){const B=toRad(360*(n-81)/364);return 9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B);}
+
+    function lectureMethod(localDate, latDeg, lonDeg, LstDeg, ETmin){
+      const n = dayOfYear(localDate);
+      const decl = declinationApprox(n);
+      const minutesLocal = localDate.getHours()*60 + localDate.getMinutes() + localDate.getSeconds()/60;
+      const ET = isFinite(ETmin) ? ETmin : equationOfTimeApprox(n);
+      const LSTmin = minutesLocal + 4*(lonDeg - LstDeg) + ET; // local solar time (min)
+      const Hdeg = LSTmin/4 - 180;
+      const phi = toRad(latDeg), H = toRad(Hdeg);
+      const sinAlt = Math.sin(phi)*Math.sin(decl) + Math.cos(phi)*Math.cos(decl)*Math.cos(H);
+      const alt = Math.asin(Math.max(-1,Math.min(1,sinAlt)));
+      const altitudeDeg = toDeg(alt);
+      const sinA = -Math.sin(H)*Math.cos(decl)/Math.cos(alt);
+      const cosA = (Math.sin(decl) - Math.sin(alt)*Math.sin(phi)) / (Math.cos(alt)*Math.cos(phi));
+      let Adeg = toDeg(Math.atan2(sinA, cosA)); Adeg=(Adeg+360)%360;
+      return { altitudeDeg, elevationDeg: altitudeDeg, zenithDeg: 90-altitudeDeg, azimuthDeg: Adeg, declinationDeg: toDeg(decl), hourAngleDeg: Hdeg, LSTmin, ETmin: ET };
+    }
+
+    function noaaMethod(localDate, latDeg, lonDeg){
+      const tzOffsetMin = -localDate.getTimezoneOffset();
+      const minutesLocal = localDate.getHours()*60 + localDate.getMinutes() + localDate.getSeconds()/60;
+      const N = dayOfYear(localDate); const denom = isLeap(localDate.getFullYear())?366:365;
+      const gamma = (2*Math.PI/denom) * (N - 1 + (minutesLocal - 720)/1440);
+      const EoT = 229.18*(0.000075 + 0.001868*Math.cos(gamma) - 0.032077*Math.sin(gamma) - 0.014615*Math.cos(2*gamma) - 0.040849*Math.sin(2*gamma));
+      const decl = 0.006918 - 0.399912*Math.cos(gamma) + 0.070257*Math.sin(gamma) - 0.006758*Math.cos(2*gamma) + 0.000907*Math.sin(2*gamma) - 0.002697*Math.cos(3*gamma) + 0.00148*Math.sin(3*gamma);
+      const timeOffsetMin = EoT + 4*lonDeg - tzOffsetMin; let TST = minutesLocal + timeOffsetMin; TST=((TST%1440)+1440)%1440;
+      let Hdeg = TST/4 - 180; if(Hdeg<-180)Hdeg+=360;
+      const phi=toRad(latDeg), H=toRad(Hdeg);
+      const cosZ = Math.sin(phi)*Math.sin(decl) + Math.cos(phi)*Math.cos(decl)*Math.cos(H);
+      const zenith = Math.acos(Math.min(1, Math.max(-1, cosZ))); let alt = Math.PI/2 - zenith;
+      const elevDeg = toDeg(alt); let ref=0; if(elevDeg>-0.575){ref=(1.02/Math.tan(toRad(elevDeg+10.3/(elevDeg+5.11))))/60}
+      const altitudeDeg = elevDeg + ref;
+      let Adeg = toDeg(Math.atan2(Math.sin(H), Math.cos(H)*Math.sin(phi) - Math.tan(decl)*Math.cos(phi))); Adeg=(Adeg+180)%360;
+      return { altitudeDeg, elevationDeg: altitudeDeg, zenithDeg: 90-altitudeDeg, azimuthDeg: Adeg, declinationDeg: toDeg(decl), hourAngleDeg: Hdeg, LSTmin: TST, ETmin: EoT };
+    }
+
+    function updateDial(azimuth, altitude){
+      const size = 260, r = size/2 - 18, c = size/2; const a = (azimuth-90)*Math.PI/180;
+      const x=c+r*Math.cos(a), y=c+r*Math.sin(a); const op=Math.min(1,Math.max(0.2,(altitude+10)/100));
+      const svg=`<svg width="${size}" height="${size}">
+      <circle cx="${c}" cy="${c}" r="${r}" fill="rgba(59,130,246,${op})" opacity="0.15" />
+      <circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="#e5e7eb" stroke-width="2" />
+      <text x="${c}" y="20" text-anchor="middle" font-size="12" fill="#334155">N</text>
+      <text x="${c}" y="${size-8}" text-anchor="middle" font-size="12" fill="#334155">S</text>
+      <text x="${size-12}" y="${c+4}" text-anchor="end" font-size="12" fill="#334155">E</text>
+      <text x="12" y="${c+4}" font-size="12" fill="#334155">W</text>
+      ${Array.from({length:12}).map((_,i)=>{const aa=(i*30-90)*Math.PI/180;const x1=c+(r-12)*Math.cos(aa);const y1=c+(r-12)*Math.sin(aa);const x2=c+r*Math.cos(aa);const y2=c+r*Math.sin(aa);return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#94a3b8" stroke-width="2" />`;}).join('')}
+      <line x1="${c}" y1="${c}" x2="${x}" y2="${y}" stroke="#0f172a" stroke-width="3" />
+      <circle cx="${c}" cy="${c}" r="4" fill="#0f172a" />
+      <circle cx="${x}" cy="${y}" r="5" fill="#0f172a" />
+      <text x="${c}" y="${c+r+24}" text-anchor="middle" font-size="12" fill="#0f172a">Azimuth: ${azimuth.toFixed(1)}° • Altitude: ${altitude.toFixed(1)}°</text>
+      </svg>`;
+      document.getElementById('dial').innerHTML = svg;
+    }
+
+    function calcAndRender(){
+      const lat=parseFloat(document.getElementById('lat').value);
+      const lon=parseFloat(document.getElementById('lon').value);
+      const dateStr=document.getElementById('date').value;
+      const timeStr=document.getElementById('time').value;
+      const LstDeg=parseFloat(document.getElementById('lst').value);
+      const ETmin=parseFloat(document.getElementById('et').value);
+
+      const now=new Date(); const d=new Date(now);
+      if(dateStr){const [Y,M,D]=dateStr.split('-').map(Number); d.setFullYear(Y,(M||1)-1,D||1);} 
+      if(timeStr){const [h,m]=timeStr.split(':').map(Number); d.setHours(h||0,m||0,0,0);} 
+
+      const method=document.getElementById('method').value;
+      const res = method==='lecture' ? lectureMethod(d,lat,lon,LstDeg,ETmin) : noaaMethod(d,lat,lon);
+
+      document.getElementById('alt').textContent   = `${res.altitudeDeg.toFixed(2)}°`;
+      document.getElementById('elev').textContent  = `${res.elevationDeg.toFixed(2)}°`;
+      document.getElementById('zenith').textContent= `${res.zenithDeg.toFixed(2)}°`;
+      document.getElementById('az').textContent    = `${res.azimuthDeg.toFixed(1)}°`;
+      document.getElementById('decl').textContent  = `${res.declinationDeg.toFixed(2)}°`;
+      document.getElementById('ha').textContent    = `${res.hourAngleDeg.toFixed(2)}°`;
+      document.getElementById('lstOut').textContent= minutesToHHMM(res.LSTmin);
+      document.getElementById('eotOut').textContent= `${res.ETmin.toFixed(1)} min`;
+
+      updateDial(res.azimuthDeg, res.altitudeDeg);
+    }
+
+    function initNowDefaults(){
+      const now=new Date();
+      const yyyy=now.getFullYear(); const mm=String(now.getMonth()+1).padStart(2,'0'); const dd=String(now.getDate()).padStart(2,'0');
+      const hh=String(now.getHours()).padStart(2,'0'); const mi=String(now.getMinutes()).padStart(2,'0');
+      document.getElementById('date').value=`${yyyy}-${mm}-${dd}`;
+      document.getElementById('time').value=`${hh}:${mi}`;
+      document.getElementById('nowVal').textContent=now.toLocaleString();
+      document.getElementById('method').value='noaa';
+      // Guess initial TZ/Lst from device
+      const tzHours = -now.getTimezoneOffset()/60; document.getElementById('tz').value = tzHours;
+      document.getElementById('lst').value = 15*tzHours;
+    }
+
+    // Events
+    document.getElementById('calc').addEventListener('click', calcAndRender);
+    document.getElementById('useGeo').addEventListener('click', ()=>{
+      if(!navigator.geolocation) return; navigator.geolocation.getCurrentPosition((g)=>{
+        document.getElementById('lat').value=g.coords.latitude.toFixed(6);
+        document.getElementById('lon').value=g.coords.longitude.toFixed(6);
+        calcAndRender();
+      });
+    });
+    document.getElementById('lang').addEventListener('change',(e)=>{applyLocale(e.target.value);});
+    document.getElementById('city').addEventListener('change',(e)=>{applyCity(e.target.value); calcAndRender();});
+
+    // First load
+    initNowDefaults();
+    applyLocale(CURRENT_LOCALE);
+    // populateCities is called within applyLocale
+    calcAndRender();
+  </script>
+</body>
+</html>
